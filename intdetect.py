@@ -11,46 +11,31 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
-# Step 1: Create the CSV File
-data = {
-    'duration': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    'protocol_type': ['tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp', 'tcp'],
-    'service': ['http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http', 'http'],
-    'src_bytes': [181, 239, 235, 219, 217, 217, 217, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    'dst_bytes': [5450, 4860, 1337, 1337, 2032, 2032, 2032, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    'flag': ['SF', 'SF', 'SF', 'SF', 'SF', 'SF', 'SF', 'RSTO', 'SF', 'SF', 'SF', 'SF', 'SF', 'SF', 'SF', 'SF', 'SF', 'SF', 'SF', 'SF'],
-    'label': ['normal', 'normal', 'normal', 'normal', 'normal', 'normal', 'normal', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly', 'anomaly']
-}
+from pathlib import Path
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.pipeline import make_pipeline
 
-df = pd.DataFrame(data)
-df.to_csv('network_traffic_data.csv', index=False)
-
-# Step 2: Data Collection and Preprocessing
-data = pd.read_csv('network_traffic_data.csv')
-
-# Separate features and labels
-X = data.drop('label', axis=1)
-y = data['label']
-
-# Scale the features
-scaler = StandardScaler()
-X_scaled = scaler.fit_transform(X)
-
-# Step 3: Train the Machine Learning Model
-X_train, X_test, y_train, y_test = train_test_split(X_scaled, y, test_size=0.3, random_state=42)
-
-model = RandomForestClassifier(n_estimators=100, random_state=42)
+# Read the original samples without overwriting the training data.
+data = pd.read_csv(Path(__file__).with_name("network_traffic_data.csv"))
+X = data.drop(columns="label")
+y = data["label"]
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, random_state=42, stratify=y
+)
+preprocess = ColumnTransformer([
+    ("values", StandardScaler(), ["duration", "src_bytes", "dst_bytes"]),
+    ("categories", OneHotEncoder(handle_unknown="ignore"), ["protocol_type", "service", "flag"]),
+])
+model = make_pipeline(preprocess, RandomForestClassifier(n_estimators=100, random_state=42))
 model.fit(X_train, y_train)
 
-# Step 4: Real-Time Intrusion Detection Function
-def detect_intrusion(packet_data):
-    packet_data_scaled = scaler.transform(packet_data)
-    prediction = model.predict(packet_data_scaled)
-    return prediction
 
-# Example packet data (to be replaced with real-time data)
-example_packet = np.array([[0.5, 0.2, 0.1, 0.7, 0.4, 0.6]])
-print(detect_intrusion(example_packet))
+def detect_intrusion(packet_data):
+    return model.predict(packet_data)
+
+
+print(detect_intrusion(X_test.head(1)))
 
 # Snort Integration (to be added to Snort configuration file)
 snort_rule = """
